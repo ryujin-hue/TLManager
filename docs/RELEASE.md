@@ -62,7 +62,7 @@ Repository secrets (**Settings → Secrets and variables → Actions → Secrets
 | `ANDROID_KEY_ALIAS` | Android release build | Release signing |
 | `ANDROID_KEY_PASSWORD` | Android release build | Release signing |
 
-If any Cloudflare or Android signing value is missing, the workflow still runs the checks and the remaining steps. The release job fails clearly when the Android URL (`APP_URL`) is missing, because an app without a URL is not useful.
+If Cloudflare or Android signing values are missing, the workflow still runs checks, versioning and the remaining steps. When `APP_URL` is missing, the Android build and GitHub Release are skipped with a workflow warning, because an APK without a server URL is not useful. Set `APP_URL` before the first release.
 
 ## Auto-update chain
 

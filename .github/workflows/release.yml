@@ -17,6 +17,7 @@ jobs:
     if: ${{ !contains(github.event.head_commit.message || '', '[skip ci]') }}
     runs-on: ubuntu-latest
     env:
+      APP_URL: ${{ vars.APP_URL }}
       ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
       ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
       ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -79,27 +80,28 @@ jobs:
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" >/dev/null
 
       - name: Build signed release APK
-        if: steps.version.outputs.bump != 'none' && env.ANDROID_KEYSTORE_BASE64 != ''
+        if: steps.version.outputs.bump != 'none' && env.APP_URL != '' && env.ANDROID_KEYSTORE_BASE64 != ''
         env:
           ANDROID_KEYSTORE_FILE: ${{ runner.temp }}/release.keystore
           TLMANAGER_APP_URL: ${{ vars.APP_URL }}
           TLMANAGER_UPDATE_REPO: ${{ github.repository }}
         run: |
-          if [ -z "$TLMANAGER_APP_URL" ]; then echo "Repository variable APP_URL is not set"; exit 1; fi
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$ANDROID_KEYSTORE_FILE"
           node scripts/android-build.mjs --release
 
       - name: Build debug APK (no signing key configured)
-        if: steps.version.outputs.bump != 'none' && env.ANDROID_KEYSTORE_BASE64 == ''
+        if: steps.version.outputs.bump != 'none' && env.APP_URL != '' && env.ANDROID_KEYSTORE_BASE64 == ''
         env:
           TLMANAGER_APP_URL: ${{ vars.APP_URL }}
           TLMANAGER_UPDATE_REPO: ${{ github.repository }}
-        run: |
-          if [ -z "$TLMANAGER_APP_URL" ]; then echo "Repository variable APP_URL is not set"; exit 1; fi
-          node scripts/android-build.mjs
+        run: node scripts/android-build.mjs
+
+      - name: Release artifacts skipped
+        if: steps.version.outputs.bump != 'none' && env.APP_URL == ''
+        run: echo "::warning::Repository variable APP_URL is not set. The APK was not built and no GitHub Release was created."
 
       - name: Create GitHub Release
-        if: steps.version.outputs.bump != 'none'
+        if: steps.version.outputs.bump != 'none' && env.APP_URL != ''
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
