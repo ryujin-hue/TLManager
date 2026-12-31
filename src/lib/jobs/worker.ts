@@ -377,7 +377,7 @@ async function executeJob(admin: SupabaseClient, job: ClaimedJob): Promise<JobRu
 export async function processJobs(limit = 10, workerId?: string): Promise<WorkerSummary> {
   const admin = createSupabaseAdminClient();
   const safeLimit = Math.max(1, Math.min(Math.floor(limit), 25));
-  const id = workerId ?? `worker-${process.pid}-${Date.now()}`;
+  const id = workerId ?? `worker-${crypto.randomUUID()}`;
   const summary: WorkerSummary = { claimed: 0, succeeded: 0, retried: 0, dead: 0, cancelled: 0 };
 
   const { data: claimed, error } = await admin.rpc('claim_jobs', { p_limit: safeLimit, p_worker: id });

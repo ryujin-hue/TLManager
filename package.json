@@ -11,7 +11,14 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "check": "npm run typecheck && npm run lint && npm run test"
+    "check": "npm run typecheck && npm run lint && npm run test",
+    "cf:build": "opennextjs-cloudflare build",
+    "cf:preview": "opennextjs-cloudflare preview",
+    "cf:deploy": "opennextjs-cloudflare deploy",
+    "version:current": "node scripts/version.mjs current",
+    "version:next": "node scripts/version.mjs next",
+    "version:set": "node scripts/version.mjs set",
+    "android:build": "node scripts/android-build.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "0.12.7",
@@ -24,6 +31,7 @@
   },
   "devDependencies": {
     "@eslint/eslintrc": "3.3.1",
+    "@opennextjs/cloudflare": "1.21.2",
     "@types/node": "24.10.1",
     "@types/react": "19.2.7",
     "@types/react-dom": "19.2.3",
@@ -33,6 +41,7 @@
     "postcss": "8.5.6",
     "tailwindcss": "3.4.19",
     "typescript": "5.9.3",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "wrangler": "4.177.0"
   }
 }

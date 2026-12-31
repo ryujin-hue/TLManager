@@ -27,7 +27,42 @@ Set these in your hosting provider (and in `.env.local` for local development). 
 
 ## 3. Hosting
 
-The app is a standard Next.js 15 Node application. The production build must have the variables above available at build/runtime (the public ones are inlined into the client bundle at build time, so set them before building).
+The app is a standard Next.js 15 application. It can run on any Node host, and this repository also includes a Cloudflare Workers setup with the OpenNext adapter (`@opennextjs/cloudflare` + Wrangler). Cloudflare D1 is not used; Supabase remains the only database.
+
+The production build must have the variables above available at build/runtime (the public ones are inlined into the client bundle at build time, so set them before building).
+
+### Cloudflare Workers (included)
+
+Configuration files: `open-next.config.ts` and `wrangler.jsonc` (Worker name `tlmanager`, `nodejs_compat`, static assets from `.open-next/assets`). The Worker has no D1 or R2 binding.
+
+Local build and check:
+
+```bash
+# placeholders are enough to compile the bundle; use real values for a real deploy
+export NEXT_PUBLIC_SUPABASE_URL=https://your-project-ref.supabase.co
+export NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
+export SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
+export BOT_TOKEN_ENCRYPTION_KEY=your-32-byte-base64-key
+export APP_URL=https://your-app.example.com
+export CRON_SECRET=your-random-long-secret
+npm run cf:build                       # next build + OpenNext bundle
+npx wrangler dev --local --port 8787   # local Worker preview
+npm run cf:deploy                      # deploy to Cloudflare Workers
+```
+
+For the first deploy, authenticate Wrangler (`npx wrangler login`) or set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. After `cf:deploy`, also set the server secrets on the Worker so it can run:
+
+```bash
+for name in NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_ANON_KEY SUPABASE_SERVICE_ROLE_KEY BOT_TOKEN_ENCRYPTION_KEY APP_URL CRON_SECRET; do
+  printf '%s' "${!name}" | npx wrangler secret put "$name"
+done
+```
+
+Then set `APP_URL` to the deployed `https://<worker>.<account>.workers.dev` URL (or your custom domain), update the Supabase Auth Site URL and redirect URL (`https://<APP_URL>/auth/callback`), and register webhooks from the bot page.
+
+Optional: the release workflow deploys the Worker automatically when the repository secrets in `docs/RELEASE.md` are set. The durable job worker is triggered by `.github/workflows/worker-cron.yml` (GitHub Actions cron, every 5 minutes). GitHub Actions cron can be delayed under load; Cloudflare Cron Triggers are not wired into the OpenNext Worker in this repository.
+
+### Vercel or another Node host
 
 Example: Vercel
 
@@ -49,7 +84,11 @@ curl -fsS -X POST "https://<APP_URL>/api/jobs/process?limit=10" \
   -H "Authorization: Bearer $CRON_SECRET"
 ```
 
-Any Node host (Render, Railway, Fly.io, a VPS with `npm run build && npm run start`) works the same way.
+Any Node host (Render, Railway, Fly.io, a VPS with `npm run build && npm run start`) works the same way. On these hosts, use the same external scheduler command above (`/api/jobs/process` with `CRON_SECRET`); the included GitHub Actions workflow can call any host's `APP_URL`.
+
+### Android app
+
+The Android WebView shell and APK build are documented in `docs/ANDROID.md`. The release workflow builds and attaches the APK to GitHub Releases; the app loads `APP_URL`, so deploy the web app first.
 
 ## 4. Local development
 

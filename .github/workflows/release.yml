@@ -1,0 +1,146 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: ${{ !contains(github.event.head_commit.message || '', '[skip ci]') }}
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - run: npm ci
+      - run: npm run check
+
+      - name: Next.js and Cloudflare Worker build (placeholder env)
+        run: npm run cf:build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: http://localhost:54321
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: anon-key-placeholder-1234567890
+          SUPABASE_SERVICE_ROLE_KEY: service-role-placeholder-1234567890
+          BOT_TOKEN_ENCRYPTION_KEY: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+          APP_URL: http://localhost:3000
+          CRON_SECRET: placeholder-cron-secret-1234567890
+
+      - name: Compute next version from commits
+        id: version
+        run: node scripts/version.mjs next --github-output
+
+      - name: Commit version bump and tag
+        if: steps.version.outputs.bump != 'none'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          node scripts/version.mjs set "$VERSION"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json version.properties
+          git commit -m "chore(release): v${VERSION} [skip ci]"
+          git tag "v${VERSION}"
+          git pull --rebase origin main
+          git push origin "HEAD:main"
+          git push origin "v${VERSION}"
+
+      - name: Ensure Android SDK packages
+        if: steps.version.outputs.bump != 'none'
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then SDKMANAGER="$(command -v sdkmanager)"; fi
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" >/dev/null
+
+      - name: Build signed release APK
+        if: steps.version.outputs.bump != 'none' && env.ANDROID_KEYSTORE_BASE64 != ''
+        env:
+          ANDROID_KEYSTORE_FILE: ${{ runner.temp }}/release.keystore
+          TLMANAGER_APP_URL: ${{ vars.APP_URL }}
+          TLMANAGER_UPDATE_REPO: ${{ github.repository }}
+        run: |
+          if [ -z "$TLMANAGER_APP_URL" ]; then echo "Repository variable APP_URL is not set"; exit 1; fi
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$ANDROID_KEYSTORE_FILE"
+          node scripts/android-build.mjs --release
+
+      - name: Build debug APK (no signing key configured)
+        if: steps.version.outputs.bump != 'none' && env.ANDROID_KEYSTORE_BASE64 == ''
+        env:
+          TLMANAGER_APP_URL: ${{ vars.APP_URL }}
+          TLMANAGER_UPDATE_REPO: ${{ github.repository }}
+        run: |
+          if [ -z "$TLMANAGER_APP_URL" ]; then echo "Repository variable APP_URL is not set"; exit 1; fi
+          node scripts/android-build.mjs
+
+      - name: Create GitHub Release
+        if: steps.version.outputs.bump != 'none'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          APK="dist/tlmanager-android-v${VERSION}.apk"
+          (cd dist && sha256sum "tlmanager-android-v${VERSION}.apk" > "tlmanager-android-v${VERSION}.apk.sha256")
+          {
+            echo "TLManager v${VERSION}"
+            echo
+            echo "### Android"
+            echo "- APK: \`$(basename "$APK")\`"
+            echo "- SHA-256: \`$(cut -d' ' -f1 "dist/tlmanager-android-v${VERSION}.apk.sha256")\`"
+            if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+              echo "- Signing: debug key. Automatic in-app update install needs the same signing key for every release; configure the ANDROID_KEYSTORE_* secrets for production builds."
+            else
+              echo "- Signing: release key from repository secrets."
+            fi
+            echo
+            echo "### Web"
+            echo "- Cloudflare Workers deployment: $([ -n "$CLOUDFLARE_API_TOKEN" ] && echo "enabled in this workflow" || echo "skipped (CLOUDFLARE_API_TOKEN is not set)")"
+            echo
+            echo "The Android app checks this release through the GitHub Releases API and offers an in-app update when a newer version is available."
+          } > release-notes.md
+          gh release create "v${VERSION}" "$APK" "dist/tlmanager-android-v${VERSION}.apk.sha256" \
+            --title "TLManager v${VERSION}" --notes-file release-notes.md --target "$(git rev-parse HEAD)"
+
+      - name: Deploy to Cloudflare Workers
+        if: steps.version.outputs.bump != 'none' && env.CLOUDFLARE_API_TOKEN != ''
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          BOT_TOKEN_ENCRYPTION_KEY: ${{ secrets.BOT_TOKEN_ENCRYPTION_KEY }}
+          APP_URL: ${{ vars.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          for name in NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_ANON_KEY SUPABASE_SERVICE_ROLE_KEY BOT_TOKEN_ENCRYPTION_KEY APP_URL CRON_SECRET CLOUDFLARE_ACCOUNT_ID; do
+            if [ -z "${!name}" ]; then echo "$name is not configured"; exit 1; fi
+          done
+          npm run cf:build
+          npx wrangler deploy
+          for name in NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_ANON_KEY SUPABASE_SERVICE_ROLE_KEY BOT_TOKEN_ENCRYPTION_KEY APP_URL CRON_SECRET; do
+            printf '%s' "${!name}" | npx wrangler secret put "$name"
+          done

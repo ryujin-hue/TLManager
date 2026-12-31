@@ -11,6 +11,9 @@ TLManager works only with chats where the bot is already present and authorized 
 - Supabase PostgreSQL, Supabase Auth, Row Level Security (RLS)
 - Telegram Bot API (server-side adapter)
 - Durable job queue in PostgreSQL processed by `/api/jobs/process`
+- Cloudflare Workers deployment via OpenNext + Wrangler (configured; no Cloudflare D1)
+- Native Android WebView app with GitHub Releases auto-update (`android/`)
+- GitHub Actions: checks, automatic versioning, GitHub Releases and optional Cloudflare deploy
 - Vitest unit tests
 
 Cloudflare D1 is not used.
@@ -28,6 +31,8 @@ Cloudflare D1 is not used.
 - Durable queue with retries, exponential backoff, `retry_after` handling, idempotency keys and cancellation
 - In-app notifications, audit history, measured usage counters and a real-data dashboard
 - Retention cleanup for logs, job rows and old notifications
+- Android app: loads the deployed HTTPS app, blocks cleartext and mixed content, checks GitHub Releases for updates, downloads the APK with SHA-256 verification, and opens the Android installer
+- Automatic versioning and releases from Conventional Commits (`version.properties` → tag → GitHub Release → Android auto-update)
 
 See [docs/FEATURES.md](docs/FEATURES.md) for the exact status of each capability and known limitations.
 
@@ -53,6 +58,12 @@ Open http://localhost:3000, sign up, create a workspace, connect a bot token fro
 | `npm run lint` | ESLint (Next.js config) |
 | `npm run test` | Vitest unit tests |
 | `npm run check` | typecheck + lint + tests |
+| `npm run cf:build` | Next.js build + OpenNext Cloudflare Worker bundle |
+| `npm run cf:preview` | Preview the Worker locally with Wrangler |
+| `npm run cf:deploy` | Build and deploy the Worker (needs Cloudflare credentials) |
+| `npm run version:current` | Print the current version |
+| `npm run version:next` | Print the next version from commits since the last tag |
+| `npm run android:build` | Build the Android APK into `dist/` (needs JDK 17 and Android SDK) |
 
 ## Documentation
 
@@ -60,7 +71,9 @@ Open http://localhost:3000, sign up, create a workspace, connect a bot token fro
 - [docs/DATABASE.md](docs/DATABASE.md) — tables, indexes, RLS policies, retention
 - [docs/TELEGRAM_SETUP.md](docs/TELEGRAM_SETUP.md) — bot creation, permissions, webhook setup
 - [docs/SECURITY.md](docs/SECURITY.md) — secrets, encryption, authorization, webhook verification
-- [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) — Supabase setup, migrations, hosting, worker schedule, troubleshooting
+- [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) — Supabase setup, migrations, Cloudflare Workers / Node hosting, worker schedule, troubleshooting
+- [docs/ANDROID.md](docs/ANDROID.md) — Android app build, signing, WebView security and auto-update
+- [docs/RELEASE.md](docs/RELEASE.md) — auto-versioning, GitHub Actions workflows, GitHub Releases, required CI secrets
 - [docs/FEATURES.md](docs/FEATURES.md) — implemented features and limitations
 - [docs/TESTING.md](docs/TESTING.md) — tests and how to run them
 - [docs/SUPABASE_FREE_PLAN.md](docs/SUPABASE_FREE_PLAN.md) — free plan efficiency and limits

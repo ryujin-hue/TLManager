@@ -20,6 +20,20 @@ next-env.d.ts
 # vercel
 .vercel
 
+# cloudflare
+/.open-next/
+/.wrangler/
+.dev.vars
+
+# android
+/android/.gradle/
+/android/build/
+/android/app/build/
+/android/local.properties
+/dist/
+*.keystore
+*.jks
+
 # misc
 .DS_Store
 *.pem

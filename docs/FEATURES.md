@@ -104,6 +104,19 @@ Automated moderation cannot detect every harmful message. Rules are conservative
 | Webhook health | Implemented | Local metadata + Telegram `getWebhookInfo` |
 | Telegram API error summaries | Implemented | Redacted errors on bots, jobs, recipients, notifications |
 
+## Deployment, releases and Android
+
+| Feature | Status | Notes |
+| --- | --- | --- |
+| Cloudflare Workers deployment (OpenNext + Wrangler, no D1) | Configured (Needs owner setup) | `open-next.config.ts`, `wrangler.jsonc`. Local verification: `opennextjs-cloudflare build` passed, `wrangler deploy --dry-run` passed, local `wrangler dev` served `/api/health` 200 and `/login` 200 and rejected an unauthorized `/api/jobs/process` with 401. Live deploy needs a Cloudflare account token and app secrets |
+| GitHub Actions release workflow | Configured (Needs owner setup) | `.github/workflows/release.yml`: checks, version bump from Conventional Commits, tag, Android APK, GitHub Release, optional Cloudflare deploy. Needs GitHub Actions enabled and repository secrets/variables |
+| Worker cron trigger | Configured (Needs owner setup) | `.github/workflows/worker-cron.yml` calls `/api/jobs/process` every 5 minutes; needs `APP_URL` variable and `CRON_SECRET` secret |
+| Automatic versioning | Implemented | `version.properties` + `scripts/version.mjs`; syncs `package.json`, `package-lock.json` and Android `versionName`/`versionCode` |
+| Android app (WebView shell) | Implemented (built and verified locally; Needs owner setup) | `android/`, Java, min SDK 26, target SDK 35. Release APK built locally and verified with `aapt2` and `apksigner`. Not run on a device or emulator because none is available |
+| Android signing for releases | Needs owner setup | Keystore secrets (`ANDROID_KEYSTORE_*`) are required for signed releases that can update each other. Without them the workflow builds a debug APK |
+| Android auto-update from GitHub Releases | Implemented (not run on a device) | Checks `/releases/latest`, compares versions, downloads APK with progress and SHA-256 verification, opens Android installer after user consent |
+| Live Cloudflare URL / GitHub Release | Needs owner setup | No Cloudflare token or repo secrets exist in this environment; release creation runs on push to `main` if Actions is enabled |
+
 ## UI/UX
 
 Mobile-first layout with a collapsible navigation on small screens and a sidebar on desktop, light canvas, sky-blue accents, slate neutrals, responsive tables with horizontal scroll, labels on form fields, focus rings, confirmation dialogs for destructive actions and explicit disabled states. No purple gradients, glow effects or fake numbers.

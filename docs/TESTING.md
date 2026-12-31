@@ -64,3 +64,28 @@ npm run build
 ```
 
 Build-time placeholders do not make Telegram or Supabase calls; every page that uses them is dynamic (`force-dynamic`).
+
+## Cloudflare Worker build and local runtime check
+
+```bash
+# Same placeholder env as above
+npm run cf:build                        # next build + OpenNext bundle in .open-next/
+npx wrangler deploy --dry-run --outdir /tmp/wrangler-out   # validates the Worker bundle
+# Create an untracked .dev.vars with local placeholder values, then:
+npx wrangler dev --port 8787 --local
+curl http://127.0.0.1:8787/api/health            # 200 when placeholder env is complete
+curl http://127.0.0.1:8787/login                 # 200 HTML
+curl -X POST http://127.0.0.1:8787/api/jobs/process  # 401 without CRON_SECRET header
+```
+
+## Android APK check
+
+```bash
+export JAVA_HOME=/path/to/jdk-17 ANDROID_HOME=/path/to/android-sdk
+export TLMANAGER_APP_URL=https://your-app.example.com
+node scripts/android-build.mjs --release   # needs ANDROID_KEYSTORE_* variables
+aapt2 dump badging dist/tlmanager-android-v<version>.apk
+apksigner verify --verbose --print-certs dist/tlmanager-android-v<version>.apk
+```
+
+Unit tests do not cover the Android app or GitHub Actions workflows. A device or emulator is required to test WebView loading and the update installer.

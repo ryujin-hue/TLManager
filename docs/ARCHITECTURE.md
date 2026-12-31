@@ -77,4 +77,7 @@ Each action re-checks the role, verifies the chat belongs to the active workspac
 - Each run also applies retention cleanup and rolls monthly usage counters.
 
 ### Deployment model
-The app is deployed as a standard Next.js Node server (any Node host or Vercel). The webhook and worker are normal API routes. Supabase Edge Functions are not required. The worker must be triggered by an external scheduler every minute.
+The app runs as a standard Next.js Node server (any Node host or Vercel) or as a Cloudflare Worker through the OpenNext adapter (`@opennextjs/cloudflare`, `wrangler.jsonc`, no D1). The webhook and worker are normal API routes. Supabase Edge Functions are not required. The worker is triggered by an external scheduler (GitHub Actions `worker-cron.yml` calls `/api/jobs/process` with `CRON_SECRET` every 5 minutes).
+
+### Android client
+The `android/` module is a native Java WebView shell (`com.tlmanager.app`). It loads `APP_URL` over HTTPS, keeps same-host navigation inside the WebView, opens other links externally, and contains no Telegram or Supabase logic. Auto-update reads the latest GitHub Release (`/releases/latest`) and downloads the APK asset through `UpdateManager`; release signing keys never ship in the app.
