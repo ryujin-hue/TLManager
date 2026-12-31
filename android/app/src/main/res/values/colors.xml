@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="sky_600">#0284C7</color>
+    <color name="sky_700">#0369A1</color>
+    <color name="slate_900">#0F172A</color>
+    <color name="slate_50">#F8FAFC</color>
+    <color name="white">#FFFFFF</color>
+    <color name="ic_launcher_background">#0284C7</color>
+</resources>

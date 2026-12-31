@@ -1,0 +1,67 @@
+plugins {
+    id 'com.android.application'
+}
+
+def versionProps = new Properties()
+file('../../version.properties').withInputStream { versionProps.load(it) }
+
+def appUrl = (project.findProperty('tlmanagerAppUrl')
+        ?: System.getenv('TLMANAGER_APP_URL')
+        ?: 'https://tlmanager.example.com').toString().replaceAll('/+$', '')
+def updateRepo = (project.findProperty('tlmanagerUpdateRepo')
+        ?: System.getenv('TLMANAGER_UPDATE_REPO')
+        ?: 'ryujin-hue/TLManager').toString()
+
+android {
+    namespace 'com.tlmanager.app'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.tlmanager.app'
+        minSdk 26
+        targetSdk 35
+        versionCode versionProps.getProperty('VERSION_CODE').toInteger()
+        versionName versionProps.getProperty('VERSION_NAME')
+        buildConfigField 'String', 'APP_URL', "\"${appUrl}\""
+        buildConfigField 'String', 'UPDATE_REPO', "\"${updateRepo}\""
+    }
+
+    signingConfigs {
+        release {
+            def keystorePath = System.getenv('ANDROID_KEYSTORE_FILE')
+            if (keystorePath) {
+                storeFile file(keystorePath)
+                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('ANDROID_KEY_ALIAS')
+                keyPassword System.getenv('ANDROID_KEY_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix '.debug'
+        }
+        release {
+            minifyEnabled false
+            shrinkResources false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (System.getenv('ANDROID_KEYSTORE_FILE')) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+}
+
+dependencies {
+    implementation 'androidx.core:core:1.13.1'
+}

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TLManager</string>
+    <string name="check_update">Check update</string>
+    <string name="retry">Retry</string>
+    <string name="loading">Loading TLManager…</string>
+</resources>
