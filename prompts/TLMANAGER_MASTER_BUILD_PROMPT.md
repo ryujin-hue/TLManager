@@ -366,3 +366,78 @@ At completion, provide:
 9. Commit SHA(s)
 
 Use these status labels accurately: **Implemented**, **Configured**, **Needs owner setup**, **Blocked**, or **Not implemented**. Do not claim “100% complete” without evidence for every acceptance criterion.
+
+
+## 20. Production website deployment and CI/CD
+
+Deploy TLManager as a real production website. Audit the existing Next.js architecture before selecting the hosting mode. Prefer Cloudflare Pages where compatible, and Cloudflare Workers for supported server-side/background workloads. Keep Supabase PostgreSQL, Auth, RLS, Storage and Edge Functions as the backend services. **Do not introduce Cloudflare D1.**
+
+Do not force static export when the application requires server-side rendering, server actions, route handlers, or other runtime features. Select and document a compatible Next.js deployment adapter/runtime.
+
+Implement production deployment:
+- Audit and configure build command, output/runtime adapter, Node compatibility and required platform settings.
+- Deploy production from `main` after quality gates pass.
+- Configure secrets and environment variables in the hosting dashboard/GitHub Secrets; never commit real values.
+- Support HTTPS and custom domains, and configure health checks.
+- Avoid creating duplicate Pages projects or duplicate production deployments.
+- Configure preview deployments only where useful and ensure they do not expose production secrets.
+
+Create or repair GitHub Actions CI/CD workflows. On pushes to `main`, install dependencies from the lockfile, run TypeScript checks, lint, tests and production build, then deploy only if all required gates pass. Use least-privilege workflow permissions and protect secrets. Add clear failure reporting.
+
+Verify the actual deployed URL from deployment output or hosting configuration. Check HTTPS, homepage, authentication, protected dashboard, API health, Supabase connectivity, Telegram webhook reachability, mobile layout and deployment logs. Never infer a production URL or claim deployment success from a successful build alone.
+
+## 21. Android application and APK delivery
+
+Audit the repository for an existing Android project before creating one. Preserve and improve it if present. If absent, implement a maintainable Android application integrated with the existing TLManager backend. Prefer native Kotlin and Jetpack Compose unless an established cross-platform architecture in the repository is demonstrably more suitable. Do not call a non-functional WebView wrapper a complete native application.
+
+The Android app must support the real platform flows: authentication/logout, secure session handling, workspace selection, dashboard, bot management, group/channel management, moderation, message composition, scheduling, broadcasts, notifications and account settings. Enforce the same server-side authorization and RLS rules as the website. Never embed Supabase service-role keys, Telegram bot tokens, encryption keys or other privileged credentials in the APK.
+
+Use a consistent mobile-first visual system with the website: clean white surfaces, restrained sky-blue accents, slate neutrals, accessible controls, appropriate Android navigation, loading/empty/error states and dark mode where feasible. Do not ship fake screens or dead controls.
+
+Configure reproducible Android builds:
+- Debug APK for development only and signed release APK for distribution.
+- Correct application ID, app icon, version name and monotonically increasing version code.
+- Android lint, unit tests and release build verification.
+- Verify release APK signature and calculate a SHA-256 checksum.
+- Upload build artifacts and publish the release APK to GitHub Releases with accurate release notes.
+
+## 22. Android signing, versioning and update compatibility
+
+Use a secure release-signing configuration. Store signing material only in GitHub Secrets, using these names where applicable:
+- `ANDROID_KEYSTORE_BASE64`
+- `ANDROID_KEYSTORE_PASSWORD`
+- `ANDROID_KEY_ALIAS`
+- `ANDROID_KEY_PASSWORD`
+
+First inspect whether a production signing identity already exists. Never silently replace it or generate a new key that would break upgrades. If no signing identity exists, document the owner-controlled key-generation and secure backup process. Do not fabricate production signing credentials. If secrets are missing, finish all safe workflow configuration and clearly mark signed release publication as awaiting owner setup.
+
+Automate versioning so every published release has a unique tag and a higher Android version code. Keep semantic version names readable, generate release notes from actual changes, and prevent duplicate tags/releases.
+
+Implement an in-app update check against the official GitHub Releases endpoint. Compare the installed version with the latest compatible release, show update availability and release notes, and link to the official APK asset. Verify the downloaded APK SHA-256 against the published checksum before offering installation. Use Android-supported package installation flows and require user confirmation where Android requires it. Never attempt silent installation, bypass Android security controls, or download APKs from untrusted sources. Handle download, checksum, compatibility and installation errors safely.
+
+All updates must preserve the application ID and use the same signing identity so Android can update an existing installation. Document that changing the signing key or application ID can prevent in-place upgrades.
+
+## 23. Unified web and Android release management
+
+Keep website and Android releases coordinated while allowing separate release schedules. Maintain compatible backend/API contracts, shared authentication and workspace authorization, consistent product identity, versioned release notes and documented rollback procedures.
+
+Add a release checklist covering:
+- Website CI and production deployment result.
+- Android lint, unit tests and release build result.
+- APK signature and checksum verification.
+- GitHub Release/tag and artifact verification.
+- Backend compatibility and migration readiness.
+- Required environment variables/secrets and owner setup.
+- Rollback path for web and Android releases.
+
+## 24. Additional final deployment report requirements
+
+Include these verified details in the final report.
+
+**Website:** hosting provider, production deployment status, verified production URL, build/runtime configuration, workflow file, HTTPS status, health-check result and environment variables still requiring owner setup.
+
+**Android:** project path, application ID, version name/code, APK build status, signature verification, SHA-256 checksum, GitHub Release URL, APK asset URL and update-check implementation status.
+
+**CI/CD:** workflow paths, latest workflow run, actual test/build results, deployment result and release result.
+
+Do not claim a website is deployed or an APK is released unless the corresponding workflow succeeded and the deployed site/artifact was independently verified. Distinguish implemented code, configured infrastructure, owner setup required and verified production behavior.
