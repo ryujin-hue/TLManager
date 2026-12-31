@@ -79,6 +79,10 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" >/dev/null
 
+      - name: Android lint and unit tests
+        if: steps.version.outputs.bump != 'none'
+        run: cd android && ./gradlew lintDebug testDebugUnitTest --no-daemon
+
       - name: Build signed release APK
         if: steps.version.outputs.bump != 'none' && env.APP_URL != '' && env.ANDROID_KEYSTORE_BASE64 != ''
         env:
@@ -100,6 +104,18 @@ jobs:
         if: steps.version.outputs.bump != 'none' && env.APP_URL == ''
         run: echo "::warning::Repository variable APP_URL is not set. The APK was not built and no GitHub Release was created."
 
+      - name: Verify APK signature and checksum
+        if: steps.version.outputs.bump != 'none' && env.APP_URL != ''
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          APK="dist/tlmanager-android-v${VERSION}.apk"
+          SIGNAPK="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          if [ ! -x "$SIGNAPK" ]; then SIGNAPK="$(command -v apksigner)"; fi
+          "$SIGNAPK" verify --verbose --print-certs "$APK"
+          (cd dist && sha256sum "tlmanager-android-v${VERSION}.apk" > "tlmanager-android-v${VERSION}.apk.sha256")
+          cat "${APK}.sha256"
+
       - name: Create GitHub Release
         if: steps.version.outputs.bump != 'none' && env.APP_URL != ''
         env:
@@ -107,7 +123,8 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           APK="dist/tlmanager-android-v${VERSION}.apk"
-          (cd dist && sha256sum "tlmanager-android-v${VERSION}.apk" > "tlmanager-android-v${VERSION}.apk.sha256")
+          PREV_TAG="$(git describe --tags --abbrev=0 --match 'v*' "v${VERSION}^" 2>/dev/null || true)"
+          if [ -n "$PREV_TAG" ]; then LOG_RANGE="${PREV_TAG}..v${VERSION}"; else LOG_RANGE="v${VERSION}"; fi
           {
             echo "TLManager v${VERSION}"
             echo
@@ -123,10 +140,14 @@ jobs:
             echo "### Web"
             echo "- Cloudflare Workers deployment: $([ -n "$CLOUDFLARE_API_TOKEN" ] && echo "enabled in this workflow" || echo "skipped (CLOUDFLARE_API_TOKEN is not set)")"
             echo
-            echo "The Android app checks this release through the GitHub Releases API and offers an in-app update when a newer version is available."
+            echo "### Changes"
+            git log --pretty=format:'- %s (%h)' "$LOG_RANGE" | grep -v 'chore(release)' || true
+            echo
+            echo
+            echo "The Android app checks this release through the GitHub Releases API, verifies the published SHA-256 checksum, and offers an in-app update when a newer version is available."
           } > release-notes.md
           gh release create "v${VERSION}" "$APK" "dist/tlmanager-android-v${VERSION}.apk.sha256" \
-            --title "TLManager v${VERSION}" --notes-file release-notes.md --target "$(git rev-parse HEAD)"
+            --title "TLManager v${VERSION}" --notes-file release-notes.md
 
       - name: Deploy to Cloudflare Workers
         if: steps.version.outputs.bump != 'none' && env.CLOUDFLARE_API_TOKEN != ''
@@ -146,3 +167,13 @@ jobs:
           for name in NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_ANON_KEY SUPABASE_SERVICE_ROLE_KEY BOT_TOKEN_ENCRYPTION_KEY APP_URL CRON_SECRET; do
             printf '%s' "${!name}" | npx wrangler secret put "$name"
           done
+
+      - name: Verify Cloudflare deployment health
+        if: steps.version.outputs.bump != 'none' && env.CLOUDFLARE_API_TOKEN != ''
+        run: |
+          for attempt in 1 2 3 4 5 6; do
+            code="$(curl -s -o health.json -w '%{http_code}' "${APP_URL%/}/api/health" || true)"
+            if [ "$code" = "200" ]; then cat health.json; exit 0; fi
+            sleep 10
+          done
+          echo "Health check failed with HTTP ${code:-none}"; cat health.json || true; exit 1

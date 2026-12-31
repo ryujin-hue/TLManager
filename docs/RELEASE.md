@@ -30,7 +30,7 @@ Use [Conventional Commits](https://www.conventionalcommits.org/) prefixes (`feat
 
 | File | Trigger | What it does |
 | --- | --- | --- |
-| `.github/workflows/release.yml` | Push to `main`, manual dispatch | Runs typecheck, lint and tests; builds the OpenNext Cloudflare bundle with placeholder values; computes the next version; commits the version bump and pushes a `v<version>` tag; builds the Android APK; creates a GitHub Release with the APK and its SHA-256; deploys to Cloudflare Workers and sets Worker secrets when Cloudflare credentials are present |
+| `.github/workflows/release.yml` | Push to `main`, manual dispatch | Runs typecheck, lint and tests; builds the OpenNext Cloudflare bundle with placeholder values; computes the next version; commits the version bump and pushes a `v<version>` tag; runs Android lint and unit tests; builds the Android APK; verifies the APK signature and SHA-256; creates a GitHub Release with the APK, checksum and commit notes; deploys to Cloudflare Workers, sets Worker secrets and checks `/api/health` when Cloudflare credentials are present |
 | `.github/workflows/worker-cron.yml` | Every 5 minutes, manual dispatch | Calls `POST <APP_URL>/api/jobs/process` with `Authorization: Bearer <CRON_SECRET>` |
 | `.github/workflows/ci.yml` | Pull requests, manual dispatch | Runs checks, Cloudflare bundle build, and an Android debug APK build |
 
@@ -81,6 +81,28 @@ When `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and the app secrets are pre
 3. Uploads `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `BOT_TOKEN_ENCRYPTION_KEY`, `APP_URL` and `CRON_SECRET` as Worker secrets.
 
 Without the Cloudflare token, the deploy step is skipped and the release is still created.
+
+## Release checklist
+
+Before a release:
+
+- [ ] Website CI passed (typecheck, lint, unit tests, production/OpenNext build).
+- [ ] Database migrations for this release are applied to the target Supabase project, and the backend contract is compatible with existing Android clients.
+- [ ] Android lint and unit tests passed, and the release build succeeded.
+- [ ] APK signature verified with `apksigner verify` and SHA-256 recorded in the release notes.
+- [ ] GitHub Release tag, APK asset and `.sha256` asset exist and match the run.
+- [ ] Required secrets/variables are set (`APP_URL`, `CRON_SECRET`, Supabase keys, Cloudflare credentials, Android signing secrets).
+- [ ] Cloudflare deploy succeeded and `GET <APP_URL>/api/health` returned 200 (the workflow checks this automatically).
+- [ ] Post-deploy smoke test: sign-in, dashboard, bot webhook, one scheduled message, worker run.
+
+If `APP_URL` is not set, the workflow still tags the version but skips the APK and GitHub Release with a warning.
+
+## Rollback
+
+- **Web:** redeploy the previous Git tag (`git checkout v<old>` then `npm run cf:build && npx wrangler deploy`), or revert the bad commit on `main` and let the next release run deploy it. Secrets are unchanged.
+- **Database:** migrations are additive files; restore from a Supabase backup or apply a new forward migration. Never edit applied migrations.
+- **Android:** publish a new release with a higher version code and the same signing key. Users update through the in-app updater. Do not delete or reuse tags; old APKs stay downloadable from their release pages. Because Android rejects downgrades, a rollback needs a forward version that contains the fix.
+- **Worker cron:** disable `.github/workflows/worker-cron.yml` in Actions if the worker must be paused; queued jobs remain durable in PostgreSQL.
 
 ## Manual release
 

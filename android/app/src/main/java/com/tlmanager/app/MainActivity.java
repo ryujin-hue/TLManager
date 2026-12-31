@@ -305,7 +305,9 @@ public class MainActivity extends Activity {
                 if (!UpdateManager.verifyDigest(target, info.digest)) {
                     //noinspection ResultOfMethodCallIgnored
                     target.delete();
-                    throw new java.io.IOException("The downloaded update failed its integrity check.");
+                    throw new java.io.IOException(info.digest == null || info.digest.isEmpty()
+                            ? "This release has no SHA-256 checksum, so the update was not installed."
+                            : "The downloaded update failed its SHA-256 integrity check.");
                 }
                 mainHandler.post(() -> {
                     dismissDownloadDialog();

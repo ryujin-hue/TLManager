@@ -1,6 +1,8 @@
 # Android app
 
-TLManager includes a small native Android app under `android/`. It is a WebView shell written in Java that loads the deployed TLManager web app over HTTPS and adds update checking, update download and APK installation through GitHub Releases. All management features, authentication, and server checks live in the web app; the APK contains no Telegram or Supabase logic and no secrets.
+TLManager includes an Android app under `android/`. It is a Java WebView shell that loads the deployed TLManager web app over HTTPS and adds update checking, update download and APK installation through GitHub Releases. All management features, authentication, and server checks live in the web app; the APK contains no Telegram or Supabase logic and no secrets.
+
+Architecture note: the extended master prompt prefers native Kotlin + Jetpack Compose. This repository instead wraps the complete, mobile-first Next.js web app, because the app is server-rendered with server actions and the backend contracts stay in one place. Every platform flow (sign-in/logout, workspace selection, dashboard, bots, chats, moderation, composing, scheduling, broadcasts, notifications, account settings) is available in the WebView through the same server authorization and RLS rules. A separate native Compose client is **Not implemented**.
 
 ## Requirements
 
@@ -60,9 +62,10 @@ Without these secrets the release workflow builds a debug-signed APK. That APK i
 2. It requests `https://api.github.com/repos/<TLMANAGER_UPDATE_REPO>/releases/latest`.
 3. It compares the release tag (for example `v0.2.0`) with the installed `versionName` using semantic version numbers.
 4. If the release is newer, the app shows the version, release notes, and a **Download and install** button.
-5. It downloads the APK asset to the app-specific external download directory, shows progress, and verifies the asset SHA-256 digest from the GitHub release asset metadata when GitHub provides it.
-6. If Android has not allowed installs from TLManager, the app opens the system setting "Install unknown apps". After the owner grants it, the installer opens on return to the app.
-7. The owner confirms installation in the Android package installer. The app does not install silently and does not bypass Android consent screens.
+5. It downloads the APK asset to the app-specific external download directory and shows progress.
+6. It verifies the APK SHA-256 against the GitHub asset digest or, when that is absent, the published `.sha256` asset next to the APK. If no valid checksum can be obtained or the digest does not match, the download is deleted and installation is refused.
+7. If Android has not allowed installs from TLManager, the app opens the system setting "Install unknown apps". After the owner grants it, the installer opens on return to the app.
+8. The owner confirms installation in the Android package installer. The app does not install silently and does not bypass Android consent screens.
 
 Notes and limits:
 
@@ -83,4 +86,7 @@ Notes and limits:
 ## Verification done in this repository
 
 - Release APK built locally with JDK 17 and Android SDK 35 against a local test keystore (not committed), and verified with `aapt2 dump badging` and `apksigner verify`.
+- `./gradlew lintDebug testDebugUnitTest` covers Android lint and unit tests for version comparison, checksum parsing and checksum verification.
+- Debug and release builds both succeed locally via `scripts/android-build.mjs`.
 - Not verified on a physical device or emulator: this environment has no emulator or device, and no real TLManager server URL exists yet. Test loading the app, login, back navigation, and a real GitHub Release update on a device after the owner sets `APP_URL` and publishes a release.
+- The release APK attached to GitHub Releases needs the owner's signing secrets and `APP_URL`. Until then, no verified release APK URL exists.

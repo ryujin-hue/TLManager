@@ -135,6 +135,11 @@ public final class UpdateManager {
             if (!downloadUrl.startsWith("https://")) {
                 throw new IOException("The release asset URL is not HTTPS.");
             }
+            if (parseSha256Digest(digest) == null) {
+                // Fall back to the published .sha256 asset next to the APK.
+                String published = fetchPublishedChecksum(downloadUrl + ".sha256");
+                if (published != null) digest = published;
+            }
             return new ReleaseInfo(version, notes, downloadUrl, digest, releaseUrl);
         } catch (org.json.JSONException e) {
             throw new IOException("The release information could not be read.");
@@ -200,14 +205,50 @@ public final class UpdateManager {
         if (callback != null) callback.onProgress(100);
     }
 
-    static boolean verifyDigest(File file, String digest) throws IOException {
-        if (digest == null || !digest.toLowerCase(Locale.ROOT).startsWith("sha256:")) {
-            return true;
+    /**
+     * Extracts a SHA-256 value from either GitHub's "sha256:<hex>" asset digest
+     * or the contents of a published .sha256 file. Returns null when invalid.
+     */
+    static String parseSha256Digest(String value) {
+        if (value == null) return null;
+        String cleaned = value.trim().toLowerCase(Locale.ROOT);
+        if (cleaned.startsWith("sha256:")) cleaned = cleaned.substring("sha256:".length()).trim();
+        int space = cleaned.indexOf(' ');
+        if (space >= 0) cleaned = cleaned.substring(0, space);
+        if (!cleaned.matches("[0-9a-f]{64}")) return null;
+        return "sha256:" + cleaned;
+    }
+
+    private static String fetchPublishedChecksum(String checksumUrl) {
+        if (checksumUrl == null || !checksumUrl.startsWith("https://")) return null;
+        HttpURLConnection connection = null;
+        try {
+            connection = (HttpURLConnection) new URL(checksumUrl).openConnection();
+            connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
+            connection.setReadTimeout(READ_TIMEOUT_MS);
+            connection.setRequestProperty("Accept", "text/plain");
+            connection.setRequestProperty("User-Agent", "TLManager-Android/" + "update");
+            connection.setInstanceFollowRedirects(true);
+            if (connection.getResponseCode() != 200) return null;
+            String body = readText(connection.getInputStream(), 256);
+            String digest = parseSha256Digest(body);
+            if (digest == null) return null;
+            String hexOnly = digest.substring("sha256:".length());
+            if (!body.toLowerCase(Locale.ROOT).contains(hexOnly)) return null;
+            return digest;
+        } catch (IOException e) {
+            return null;
+        } finally {
+            if (connection != null) connection.disconnect();
         }
-        String expected = digest.substring("sha256:".length()).trim().toLowerCase(Locale.ROOT);
-        if (expected.isEmpty()) return true;
+    }
+
+    /** Requires a published SHA-256 digest; a missing or invalid digest fails verification. */
+    static boolean verifyDigest(File file, String digest) throws IOException {
+        String expected = parseSha256Digest(digest);
+        if (expected == null) return false;
         String actual = sha256(file);
-        return constantTimeEquals(expected, actual);
+        return constantTimeEquals(expected.substring("sha256:".length()), actual);
     }
 
     private static String sha256(File file) throws IOException {

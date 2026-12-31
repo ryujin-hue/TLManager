@@ -45,6 +45,9 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" >/dev/null
 
+      - name: Android lint and unit tests
+        run: cd android && ./gradlew lintDebug testDebugUnitTest --no-daemon
+
       - name: Build Android debug APK
         env:
           TLMANAGER_APP_URL: https://tlmanager.example.com
